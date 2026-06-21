@@ -1,0 +1,45 @@
+# Render Blueprint for WrenchOS.
+# Deploy: Render Dashboard → New → Blueprint → pick this repo + branch → Apply.
+# Provisions a free Postgres database and a free Next.js web service, runs the
+# migration + demo seed on build, and wires DATABASE_URL/SESSION_SECRET for you.
+databases:
+  - name: wrenchos-db
+    databaseName: wrenchos
+    user: wrench
+    plan: free
+
+services:
+  - type: web
+    name: wrenchos
+    runtime: node
+    plan: free
+    branch: claude/focused-johnson-f9b7zx
+    # --include=dev: Render sets NODE_ENV=production, which would otherwise skip
+    # the build-only deps (tailwind, typescript, tsx for the seed).
+    buildCommand: >-
+      npm install --include=dev &&
+      npx prisma generate &&
+      npx prisma migrate deploy &&
+      npm run db:seed &&
+      npm run build
+    startCommand: npm run start
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: wrenchos-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: NODE_VERSION
+        value: "22.22.2"
+      # --- Stripe (test placeholders; replace with real test keys for feature #3) ---
+      - key: STRIPE_SECRET_KEY
+        value: sk_test_xxx
+      - key: STRIPE_WEBHOOK_SECRET
+        value: whsec_xxx
+      - key: STRIPE_TERMINAL_LOCATION_ID
+        value: tml_xxx
+      - key: NEXT_PUBLIC_STRIPE_PK
+        value: pk_test_xxx

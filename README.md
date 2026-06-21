@@ -70,6 +70,27 @@ order — enough to click around immediately.
 
 See `.env.example` for the full template.
 
+## Deploy to the web (Render)
+
+The repo ships a [`render.yaml`](./render.yaml) Blueprint that provisions a free
+Postgres database + a free Next.js web service, runs the migration and demo seed
+on build, and auto-generates `DATABASE_URL` and `SESSION_SECRET`.
+
+1. Push this branch to GitHub (already done).
+2. In [Render](https://dashboard.render.com/): **New → Blueprint**.
+3. Connect this repo and pick the branch that contains `render.yaml`.
+4. **Apply**. Render builds the web service and database from the blueprint.
+5. Open the generated `https://wrenchos-*.onrender.com` URL and sign in with a
+   demo account.
+
+Notes:
+
+- Free Render web services cold-start after inactivity (first hit ~50s) and the
+  free Postgres instance expires after 30 days — fine for a demo.
+- The seed only runs when the database is empty, so redeploys keep your data.
+  Set `FORCE_SEED=true` to wipe and reseed the demo data.
+- Swap the Stripe placeholder env vars for real test keys when feature #3 lands.
+
 ## Useful scripts
 
 | Script               | What it does                                  |

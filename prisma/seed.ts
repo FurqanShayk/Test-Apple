@@ -10,6 +10,16 @@ const prisma = new PrismaClient({ adapter });
 const kr = (n: number) => Math.round(n * 100);
 
 async function main() {
+  // On hosted deploys the build runs the seed on every deploy. Skip if data
+  // already exists so user-entered data survives redeploys. Set FORCE_SEED=true
+  // to wipe and reseed the demo data anyway.
+  const force = process.env.FORCE_SEED === "true";
+  const existingUsers = await prisma.user.count();
+  if (existingUsers > 0 && !force) {
+    console.log("↩️  Existing data found — skipping seed (set FORCE_SEED=true to override).");
+    return;
+  }
+
   console.log("🌱 Seeding WrenchOS demo data…");
 
   // Wipe (idempotent reseed). Order respects FK constraints.
