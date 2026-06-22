@@ -1,0 +1,297 @@
+// WrenchOS — Bike Shop POS & Shop-Management Platform
+// Money is stored as integer minor units (øre). Currency: DKK. VAT (MOMS): 25%.
+// See ARCHITECTURE.md for the data-model rationale and payments flow.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  owner
+  mechanic
+}
+
+enum WorkOrderStatus {
+  received
+  in_progress
+  waiting_for_parts
+  ready_for_pickup
+  closed
+}
+
+enum LineType {
+  part
+  labor
+}
+
+enum SaleStatus {
+  open // cart built, not yet paid
+  paid
+  refunded
+  partially_refunded
+  voided
+}
+
+enum PaymentMethod {
+  card_present
+  mobilepay
+  cash
+}
+
+// Payment status state machine (mirrors Stripe PaymentIntent lifecycle):
+// requires_payment -> processing -> succeeded | failed; succeeded -> refunded
+enum PaymentStatus {
+  requires_payment
+  processing
+  succeeded
+  failed
+  refunded
+}
+
+enum PurchaseOrderStatus {
+  draft
+  sent
+  received
+}
+
+enum NotificationType {
+  low_stock
+  po_received
+  work_order_ready
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String      @id @default(cuid())
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         Role        @default(mechanic)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  workOrders   WorkOrder[]
+  sales        Sale[]
+}
+
+model Customer {
+  id        String      @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  notes     String?
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  bikes      Bike[]
+  workOrders WorkOrder[]
+  sales      Sale[]
+}
+
+model Bike {
+  id         String      @id @default(cuid())
+  customerId String
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  make       String
+  model      String
+  year       Int?
+  notes      String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  workOrders WorkOrder[]
+
+  @@index([customerId])
+}
+
+model Supplier {
+  id           String          @id @default(cuid())
+  name         String
+  email        String?
+  phone        String?
+  leadTimeDays Int             @default(7)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  products       Product[]
+  purchaseOrders PurchaseOrder[]
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  sku          String   @unique
+  barcode      String?  @unique
+  name         String
+  category     String?
+  supplierId   String?
+  supplier     Supplier? @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  costMinor    Int      @default(0) // cost price in øre
+  priceMinor   Int      @default(0) // sale price (VAT-inclusive) in øre
+  stockQty     Int      @default(0)
+  reorderPoint Int      @default(0)
+  vatRate      Int      @default(25) // percent
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workOrderLines     WorkOrderLine[]
+  saleLines          SaleLine[]
+  purchaseOrderLines PurchaseOrderLine[]
+
+  @@index([category])
+  @@index([supplierId])
+}
+
+model WorkOrder {
+  id                 String          @id @default(cuid())
+  customerId         String
+  customer           Customer        @relation(fields: [customerId], references: [id])
+  bikeId             String?
+  bike               Bike?           @relation(fields: [bikeId], references: [id], onDelete: SetNull)
+  status             WorkOrderStatus @default(received)
+  problemDescription String
+  assignedUserId     String?
+  assignedUser       User?           @relation(fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  lines WorkOrderLine[]
+  sales Sale[]
+
+  @@index([customerId])
+  @@index([status])
+}
+
+model WorkOrderLine {
+  id            String    @id @default(cuid())
+  workOrderId   String
+  workOrder     WorkOrder @relation(fields: [workOrderId], references: [id], onDelete: Cascade)
+  type          LineType
+  productId     String?
+  product       Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description   String
+  qty           Int       @default(1)
+  unitPriceMinor Int      @default(0)
+
+  @@index([workOrderId])
+}
+
+model Sale {
+  id            String     @id @default(cuid())
+  customerId    String?
+  customer      Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  workOrderId   String?
+  workOrder     WorkOrder? @relation(fields: [workOrderId], references: [id], onDelete: SetNull)
+  subtotalMinor Int        @default(0) // sum of lines ex-VAT, after line discounts
+  discountMinor Int        @default(0) // order-level discount
+  vatMinor      Int        @default(0)
+  totalMinor    Int        @default(0) // grand total incl. VAT
+  status        SaleStatus @default(open)
+  userId        String
+  user          User       @relation(fields: [userId], references: [id])
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  lines    SaleLine[]
+  payments Payment[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SaleLine {
+  id               String   @id @default(cuid())
+  saleId           String
+  sale             Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  type             LineType
+  productId        String?
+  product          Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  description      String
+  qty              Int      @default(1)
+  unitPriceMinor   Int      @default(0) // VAT-inclusive unit price
+  lineDiscountMinor Int     @default(0)
+
+  @@index([saleId])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  saleId          String
+  sale            Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  method          PaymentMethod
+  provider        String        @default("stripe")
+  providerIntentId String?
+  providerChargeId String?
+  status          PaymentStatus @default(requires_payment)
+  amountMinor     Int
+  idempotencyKey  String?       @unique
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  refunds Refund[]
+
+  @@index([saleId])
+  @@index([providerIntentId])
+}
+
+model Refund {
+  id               String   @id @default(cuid())
+  paymentId        String
+  payment          Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  providerRefundId String?
+  amountMinor      Int
+  reason           String?
+  createdAt        DateTime @default(now())
+
+  @@index([paymentId])
+}
+
+model PurchaseOrder {
+  id         String              @id @default(cuid())
+  supplierId String
+  supplier   Supplier            @relation(fields: [supplierId], references: [id])
+  status     PurchaseOrderStatus @default(draft)
+  createdAt  DateTime            @default(now())
+  receivedAt DateTime?
+
+  lines PurchaseOrderLine[]
+
+  @@index([supplierId])
+  @@index([status])
+}
+
+model PurchaseOrderLine {
+  id              String        @id @default(cuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product       @relation(fields: [productId], references: [id])
+  qty             Int
+  unitCostMinor   Int
+
+  @@index([purchaseOrderId])
+}
+
+model Notification {
+  id              String           @id @default(cuid())
+  type            NotificationType
+  message         String
+  read            Boolean          @default(false)
+  relatedEntityId String?
+  createdAt       DateTime         @default(now())
+
+  @@index([read])
+}
