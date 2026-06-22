@@ -3,10 +3,27 @@
 Point-of-sale and shop-management platform for independent bicycle shops.
 Built for a busy mechanic at the counter: fast, obvious, forgiving.
 
-> **Status:** MVP in progress. This first slice ships the project scaffold,
-> database schema + seed, authentication, and the app shell. POS, inventory,
-> work orders, purchasing, reporting, and notifications follow as vertical
-> slices (see [ARCHITECTURE.md](./ARCHITECTURE.md) for the roadmap).
+> **Status:** MVP feature-complete. Auth, inventory, POS checkout (with refunds),
+> work orders, customers, suppliers, purchasing/receiving, reporting, and
+> notifications are all built and working. Payments run through a
+> `PaymentProvider` interface — a demo provider drives the full checkout UX when
+> no Stripe keys are set; real Stripe Terminal + MobilePay slot in by adding test
+> keys (see [ARCHITECTURE.md](./ARCHITECTURE.md)).
+
+## Features
+
+- **POS checkout** — barcode/search cart, parts + ad-hoc labor, per-line & order
+  discounts, 25% MOMS, cash/card/MobilePay, print-friendly receipt, full refunds
+  that restock parts. Stock decrements atomically in a DB transaction.
+- **Inventory** — search, CRUD, quick stock adjustment, low-stock highlighting.
+- **Work orders** — Kanban-style status pipeline, part/labor lines, one-click
+  conversion to a POS sale at pickup.
+- **Customers** — contacts, bikes, and full repair/purchase history.
+- **Suppliers & purchasing** — supplier CRUD, purchase orders (draft → sent →
+  received); receiving updates stock and cost prices.
+- **Reports** — revenue, VAT collected, gross margin, and an end-of-day
+  reconciliation of recorded sales against captured payments.
+- **Notifications** — low stock, PO received, and work-order-ready events.
 
 ## Stack
 

@@ -109,14 +109,19 @@ Designed now so it slots in without rework:
 
 ## Build order (vertical slices)
 
-1. ✅ **Project + schema + seed + app shell** (this slice)
-2. ⬜ Inventory CRUD
-3. ⬜ POS checkout + Stripe test-mode payment (simulated reader)
-4. ⬜ Work orders
-5. ⬜ Customers
-6. ⬜ Suppliers + purchasing
-7. ⬜ Reporting / financials
-8. ⬜ Notifications
+1. ✅ **Project + schema + seed + app shell**
+2. ✅ **Inventory CRUD** — list/search, create/edit, quick stock adjust, low-stock highlighting
+3. ✅ **POS checkout** — barcode/search cart, part + labor lines, per-line + order discounts, MOMS, receipt, refunds/restock; payments behind the `PaymentProvider` interface (demo provider when Stripe keys are absent)
+4. ✅ **Work orders** — status pipeline board, part/labor lines, convert to POS sale at pickup
+5. ✅ **Customers** — CRUD, bikes, repair/purchase history
+6. ✅ **Suppliers + purchasing** — supplier CRUD, PO draft→sent→received, receiving updates stock + cost
+7. ✅ **Reporting / financials** — revenue, VAT, gross margin, low-stock, open WOs, end-of-day reconciliation
+8. ✅ **Notifications** — center with mark-read; low-stock / PO-received / work-order-ready events
+
+### Follow-ups (not yet done)
+- Wire real Stripe test keys to exercise Terminal (simulated reader) + MobilePay end to end via the existing `StripeProvider` and webhook route.
+- Partial refunds (currently full-refund + restock).
+- Automated test suite (logic is currently verified by a smoke script; the pure functions in `lib/money.ts` and `lib/cart.ts` are unit-test-ready).
 
 ## Out of scope for MVP (clean seams left)
 

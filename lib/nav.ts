@@ -9,6 +9,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: "▦" },
   { href: "/pos", label: "POS Checkout", icon: "🛒" },
+  { href: "/sales", label: "Sales", icon: "🧾" },
   { href: "/inventory", label: "Inventory", icon: "📦" },
   { href: "/work-orders", label: "Work Orders", icon: "🔧" },
   { href: "/customers", label: "Customers", icon: "👤" },
